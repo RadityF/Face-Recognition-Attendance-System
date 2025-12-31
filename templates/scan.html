@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition Attendance</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        #video-container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            background-color: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+        }
+
+        #status-toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 100;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container text-center">
+        <h1 class="mb-4">Face Recognition Attendance</h1>
+
+        <div id="video-container" class="mx-auto">
+            <video id="video" autoplay playsinline></video>
+            <div class="overlay">
+                <a href="/register" class="btn btn-primary">Register New User</a>
+            </div>
+        </div>
+        <p class="mt-3 text-muted">Scanning for faces...</p>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="liveToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+            <div class="toast-header">
+                <strong class="me-auto" id="toast-title">Notification</strong>
+                <small>Just now</small>
+                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+            <div class="toast-body" id="toast-message">
+                Hello, world! This is a toast message.
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const video = document.getElementById('video');
+        const toastEl = document.getElementById('liveToast');
+        const toast = new bootstrap.Toast(toastEl);
+        const toastTitle = document.getElementById('toast-title');
+        const toastMessage = document.getElementById('toast-message');
+
+        // Access Webcam
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                video.srcObject = stream;
+            })
+            .catch(err => {
+                console.error("Error accessing webcam: ", err);
+                alert("Could not access webcam. Please allow camera access.");
+            });
+
+        // Capture frame and send to backend
+        setInterval(() => {
+            captureAndSend();
+        }, 2000); // Every 2 seconds
+
+        function captureAndSend() {
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const context = canvas.getContext('2d');
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataURL = canvas.toDataURL('image/jpeg');
+
+            fetch('/video_feed', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ image: dataURL })
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        showToast('Success', `Attendance marked for ${data.name} (${data.role}) at ${data.timestamp}`, 'bg-success', 'text-white');
+                    } else if (data.status === 'cooldown') {
+                        // Optional: Show cooldown message or ignore
+                        console.log(`Cooldown active for ${data.name}`);
+                    } else if (data.status === 'unknown') {
+                        console.log("Unknown face detected");
+                    }
+                })
+                .catch(error => console.error('Error:', error));
+        }
+
+        function showToast(title, message, bgClass, textClass) {
+            toastTitle.innerText = title;
+            toastMessage.innerText = message;
+
+            // Reset classes
+            toastEl.className = 'toast';
+            toastEl.classList.add(bgClass);
+            toastEl.classList.add(textClass);
+
+            toast.show();
+        }
+    </script>
+</body>
+
+</html>
